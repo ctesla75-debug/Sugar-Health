@@ -87,6 +87,19 @@ button{cursor:pointer}
 .pav{flex-basis:100%;display:flex;flex-wrap:wrap;gap:.1rem .9rem;color:var(--muted);font-size:.85rem}
 .pav strong{color:var(--ink)}
 .pavl{font-weight:600}
+.th{display:grid;grid-template-columns:repeat(auto-fill,minmax(5.5rem,1fr));gap:.4rem;margin:.4rem 0}
+.tn{position:relative}
+.tn img,.fc img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block;cursor:zoom-in}
+.tpx{position:absolute;top:3px;right:3px;width:1.5rem;height:1.5rem;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:1rem;line-height:1}
+.pbtns{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.5rem}
+.fl{display:inline-flex;align-items:center;cursor:pointer}
+.fm{color:var(--muted);font-size:.85rem;margin:.3rem 0}
+#foodcard:not(:empty){margin-top:.6rem}
+.fc{padding:.6rem .75rem;border:1px solid var(--line);border-radius:10px;background:var(--tint);font-size:.9rem;display:grid;gap:.25rem}
+.fc .th{grid-template-columns:repeat(auto-fill,minmax(4.2rem,1fr))}
+#lb{position:fixed;inset:0;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;z-index:50;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+#lb[hidden]{display:none}
+#lb img{max-width:100%;max-height:100%;object-fit:contain}
 .dot{display:inline-block;width:.65rem;height:.65rem;border-radius:50%;margin-right:.4rem}
 .prow .pd{color:var(--muted);font-size:.85rem}
 .prow .pr{margin-left:auto;color:var(--accent);font-weight:650}
@@ -147,9 +160,11 @@ textarea{width:100%;box-sizing:border-box;height:6rem;margin:.6rem 0;color:var(-
   </div>
   <div class="cc"><div class="seg" role="group" aria-label="Chart type"><button id="cs" aria-pressed="true">Sugar</button><button id="cm" aria-pressed="false">Measurements</button></div>
   <select id="mitem" hidden aria-label="Measurement to chart"><option value="weight">Weight</option><option value="waist">Waist</option><option value="bf">Body fat</option><option value="lg">Left grip strength</option><option value="rg">Right grip strength</option><option value="bp">Blood pressure</option><option value="hr">Heart rate</option></select>
-  <label class="shl"><input type="checkbox" id="shade" checked> Shade periods</label></div>
+  <label class="shl"><input type="checkbox" id="shade" checked> Shade periods</label>
+  <label class="shl"><input type="checkbox" id="phs" checked> Show photos</label></div>
   <div id="chart"></div>
   <div id="readout" role="status"></div>
+  <div id="foodcard"></div>
   <div class="lgd" id="legend"></div>
   <div id="plist"></div>
 </section>
@@ -161,6 +176,7 @@ textarea{width:100%;box-sizing:border-box;height:6rem;margin:.6rem 0;color:var(-
 <p class="addmsg" id="addmsg" role="status"></p>
 <div id="list"></div>
 <datalist id="psrc"></datalist>
+<div id="lb" hidden><img alt="Food photo"></div>
 <details>
   <summary>Backup and restore</summary>
   <textarea id="bk" aria-label="Backup text" placeholder="Copy a backup here, or paste one to restore"></textarea>
@@ -202,6 +218,55 @@ function find(d){for(var i=0;i<entries.length;i++)if(entries[i].date===d)return 
 function say(t){msgEl.textContent=t;setTimeout(function(){msgEl.textContent=""},4000)}
 function warn(){document.getElementById("warn").hidden=canStore}
 function opts(from,to,sel,pad){var s='<option value="">\u2013</option>';for(var i=from;i<=to;i++){var v=pad?p(i):""+i;s+='<option'+(v===sel?' selected':'')+'>'+v+'</option>'}return s}
+var PH={},idb=null,idbFail=false;
+function idbOpen(cb){
+  try{var rq=indexedDB.open("sugar-log-photos",1);
+    rq.onupgradeneeded=function(){rq.result.createObjectStore("p")};
+    rq.onsuccess=function(){idb=rq.result;cb()};
+    rq.onerror=function(){idbFail=true;cb()};
+  }catch(e){idbFail=true;cb()}
+}
+function idbPut(id,v){if(!idb)return;try{idb.transaction("p","readwrite").objectStore("p").put(v,id)}catch(e){}}
+function idbDel(id){if(!idb)return;try{idb.transaction("p","readwrite").objectStore("p").delete(id)}catch(e){}}
+function idbClear(){if(!idb)return;try{idb.transaction("p","readwrite").objectStore("p").clear()}catch(e){}}
+function idbLoad(cb){
+  if(!idb){cb();return}
+  try{var rq=idb.transaction("p").objectStore("p").openCursor();
+    rq.onsuccess=function(){var c=rq.result;if(c){PH[c.key]=c.value;c.continue()}else cb()};
+    rq.onerror=function(){cb()};
+  }catch(e){cb()}
+}
+function shrink(file,cb){
+  var url=URL.createObjectURL(file),img=new Image();
+  img.onload=function(){
+    var sc=Math.min(1,800/Math.max(img.width,img.height)),cv=document.createElement("canvas");
+    cv.width=Math.round(img.width*sc);cv.height=Math.round(img.height*sc);
+    cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);
+    URL.revokeObjectURL(url);cb(cv.toDataURL("image/jpeg",0.7));
+  };
+  img.onerror=function(){URL.revokeObjectURL(url);cb(null)};
+  img.src=url;
+}
+function photoIds(e,k){return (e.ph&&Array.isArray(e.ph[k]))?e.ph[k].filter(function(i){return PH[i]}):[]}
+function imgs(ids){return ids.map(function(i){return '<img src="'+PH[i]+'" alt="Food photo" data-lb>'}).join("")}
+function photoUI(e,k,id,s){
+  var arr=photoIds(e,k),isOpen=!!open[id+"-h"],body="";
+  if(arr.length)body=ui.nophoto?'<div class="fm">'+arr.length+(arr.length===1?' photo is':' photos are')+' hidden. Tick Show photos above the chart to see them.</div>':'<div class="th">'+arr.map(function(i){return '<div class="tn"><img src="'+PH[i]+'" alt="Food photo" data-lb><button class="tpx" data-phx="'+i+'" aria-label="Remove photo">\u00d7</button></div>'}).join("")+'</div>';
+  return ['<button class="fb'+(arr.length?' has':'')+'" data-t="h" aria-expanded="'+isOpen+'">Photo'+(arr.length?' '+arr.length:'')+'</button>',
+    '<div class="note sup" data-n="h"'+(isOpen?'':' hidden')+'><div class="sg">Food photos</div>'+body+(idbFail?'<div class="fm">Photos cannot be saved in this browser mode, so they will be lost when you close the page.</div>':'')+'<div class="pbtns"><label class="second fl">Take photo<input type="file" accept="image/*" capture="environment" data-ph hidden></label><label class="second fl">Choose photos<input type="file" accept="image/*" multiple data-ph hidden></label></div></div>'];
+}
+function foodCard(r,d){
+  var box=document.getElementById("foodcard");
+  if(!d||!d.time){box.innerHTML="";return}
+  var k=d.time,f=(r.f&&r.f[k])||"",w=(r.w&&r.w[k])||"",x=(r.x&&r.x[k])||"",pr=(r.p&&Array.isArray(r.p[k]))?r.p[k]:[],ph=photoIds(r,k),h='<div class="fc"><strong>'+esc(d.label)+' '+r1(d.get(r))+' on '+shortD(r.date)+'</strong>';
+  if(f)h+='<div>Food: '+esc(f)+'</div>';
+  if(pr.length)h+='<div>Protein: '+pr.map(function(i){return esc(i.s||"protein")+' '+(parseFloat(i.g)||0)+' g'}).join(", ")+'</div>';
+  if(w)h+='<div>Walk/Bike: '+esc(w)+'</div>';
+  if(x)h+='<div>Exercise: '+esc(x)+'</div>';
+  if(ph.length)h+=ui.nophoto?'<div class="fm">'+ph.length+(ph.length===1?' photo':' photos')+' hidden</div>':'<div class="th">'+imgs(ph)+'</div>';
+  if(!f&&!pr.length&&!w&&!x&&!ph.length)h+='<div class="fm">Nothing logged for this reading.</div>';
+  box.innerHTML=h+'</div>';
+}
 function protSum(e){
   var eaten=0,pp=e.p||{};
   Object.keys(pp).forEach(function(k){(Array.isArray(pp[k])?pp[k]:[]).forEach(function(i){eaten+=parseFloat(i&&i.g)||0})});
@@ -269,7 +334,7 @@ function render(){
         var c=n[0],txt=(e[c]&&e[c][k])||"",isOpen=!!open[id+"-"+c];
         btns+='<button class="fb'+(txt.trim()?' has':'')+'" data-t="'+c+'" aria-expanded="'+isOpen+'">'+n[1]+'</button>';
         panels+='<div class="note" data-n="'+c+'"'+(isOpen?'':' hidden')+'><input type="text" data-c="'+c+'" placeholder="'+n[2]+'" aria-label="'+n[1]+' for '+s[1]+'" value="'+esc(txt)+'"></div>';
-        if(c==="f"){var pu=protUI(e,k,id,s);btns+=pu[0];panels+=pu[1]}
+        if(c==="f"){var hu=photoUI(e,k,id,s);btns+=hu[0];panels+=hu[1];var pu=protUI(e,k,id,s);btns+=pu[0];panels+=pu[1]}
       });
       var sel=Array.isArray(e.s&&e.s[k])?e.s[k]:[],sOpen=!!open[id+"-s"];
       btns+='<button class="fb'+(sel.length?' has':'')+'" data-t="s" aria-expanded="'+sOpen+'">'+suppLabel(sel.length,k)+'</button>';
@@ -369,9 +434,14 @@ list.addEventListener("click",function(ev){
     var k5=b.closest(".slot").dataset.k,e5=find(day.dataset.date);
     if(e5&&e5.p&&Array.isArray(e5.p[k5]))e5.p[k5].splice(+b.dataset.px,1);
     save();render();
+  }else if(b.hasAttribute("data-phx")){
+    var k6=b.closest(".slot").dataset.k,e6=find(day.dataset.date),pid=b.dataset.phx;
+    if(e6&&e6.ph&&Array.isArray(e6.ph[k6]))e6.ph[k6]=e6.ph[k6].filter(function(i){return i!==pid});
+    delete PH[pid];idbDel(pid);save();render();
   }else if(b.hasAttribute("data-del")){
     if(b.classList.contains("sure")){
-      var d=day.dataset.date;
+      var d=day.dataset.date,gone=find(d);
+      if(gone&&gone.ph)Object.keys(gone.ph).forEach(function(k){(Array.isArray(gone.ph[k])?gone.ph[k]:[]).forEach(function(pid){delete PH[pid];idbDel(pid)})});
       entries=entries.filter(function(e){return e.date!==d});
       save();render();
     }else{
@@ -404,7 +474,7 @@ document.getElementById("rest").addEventListener("click",function(){
     var n=0;
     a.forEach(function(x){
       if(!x||!/^\d{4}-\d{2}-\d{2}$/.test(x.date))return;
-      var item={date:x.date,v:(x.v&&typeof x.v==="object")?x.v:{},f:(x.f&&typeof x.f==="object")?x.f:{},t:(x.t&&typeof x.t==="object")?x.t:{},w:(x.w&&typeof x.w==="object")?x.w:{},x:(x.x&&typeof x.x==="object")?x.x:{},s:(x.s&&typeof x.s==="object")?x.s:{},m:(x.m&&typeof x.m==="object")?x.m:{},p:(x.p&&typeof x.p==="object")?x.p:{},pm:(x.pm==="s"||x.pm==="e")?x.pm:"",pl:typeof x.pl==="string"?x.pl:""},old=find(x.date);
+      var item={date:x.date,v:(x.v&&typeof x.v==="object")?x.v:{},f:(x.f&&typeof x.f==="object")?x.f:{},t:(x.t&&typeof x.t==="object")?x.t:{},w:(x.w&&typeof x.w==="object")?x.w:{},x:(x.x&&typeof x.x==="object")?x.x:{},s:(x.s&&typeof x.s==="object")?x.s:{},m:(x.m&&typeof x.m==="object")?x.m:{},p:(x.p&&typeof x.p==="object")?x.p:{},pm:(x.pm==="s"||x.pm==="e")?x.pm:"",pl:typeof x.pl==="string"?x.pl:"",ph:(x.ph&&typeof x.ph==="object")?x.ph:((find(x.date)||{}).ph||{})},old=find(x.date);
       if(old)entries[entries.indexOf(old)]=item;else entries.push(item);
       n++;
     });
@@ -492,6 +562,7 @@ function drawPeriods(){
 }
 function drawChart(){
   drawPeriods();
+  document.getElementById("foodcard").innerHTML="";
   var W=chartEl.clientWidth||320,H=230,L=34,R=14,T=10,B=26,
   rows=entries.slice().sort(function(a,b){return a.date<b.date?-1:1});
   if(rng!=="all"){var cut=dn(today())-(+rng-1);rows=rows.filter(function(r){return dn(r.date)>=cut})}
@@ -543,14 +614,18 @@ function drawChart(){
     if(pts.length>1)s+='<path d="M'+pts.map(function(q){return q[0].toFixed(1)+" "+q[1].toFixed(1)}).join("L")+'" fill="none" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="'+DASH[i]+'" style="stroke:'+c+'"/>';
     pts.forEach(function(q){s+='<circle cx="'+q[0].toFixed(1)+'" cy="'+q[1].toFixed(1)+'" r="3.5" stroke-width="1.5" style="fill:'+c+';stroke:var(--card)"/>'});
   });
-  s+='<line class="gl" y1="'+T+'" y2="'+(H-B)+'" visibility="hidden" style="stroke:var(--muted)"/><rect class="ov" x="'+L+'" y="0" width="'+(W-L)+'" height="'+H+'" fill="transparent"/></svg>';
+  s+='<line class="gl" y1="'+T+'" y2="'+(H-B)+'" visibility="hidden" style="stroke:var(--muted)"/><circle class="hl" r="7" fill="none" stroke-width="2" visibility="hidden" style="stroke:var(--ink)"/><rect class="ov" x="'+L+'" y="0" width="'+(W-L)+'" height="'+H+'" fill="transparent"/></svg>';
   chartEl.innerHTML=s;
-  var gl=chartEl.querySelector(".gl"),ov=chartEl.querySelector(".ov");
+  var gl=chartEl.querySelector(".gl"),hl=chartEl.querySelector(".hl"),ov=chartEl.querySelector(".ov");
   function pick(ev){
     var x=ev.clientX-chartEl.getBoundingClientRect().left,best=rows[0],bd=1e9;
     rows.forEach(function(r){var d=Math.abs(xp(r)-x);if(d<bd){bd=d;best=r}});
     gl.setAttribute("x1",xp(best));gl.setAttribute("x2",xp(best));gl.setAttribute("visibility","visible");
     readout.innerHTML='<strong>'+fmt(best.date)+'</strong>'+SD.map(function(d,i){var n=d.get(best);return !isFinite(n)?"":'<span class="ro"><i style="background:var(--c'+(i+1)+')"></i>'+d.label+' '+n+(d.time&&best.t&&best.t[d.time]?' at '+tfmt(best.t[d.time]):'')+'</span>'}).join("")+periodNote(best);
+    var yy=ev.clientY-chartEl.getBoundingClientRect().top,ser=null,sd=1e9;
+    SD.forEach(function(d){if(off[d.id])return;var n=d.get(best);if(!isFinite(n))return;var dd=Math.abs(yp(n)-yy);if(dd<sd){sd=dd;ser=d}});
+    if(ser){hl.setAttribute("cx",xp(best));hl.setAttribute("cy",yp(ser.get(best)));hl.setAttribute("visibility","visible")}else hl.setAttribute("visibility","hidden");
+    foodCard(best,ser);
   }
   ov.addEventListener("pointermove",pick);ov.addEventListener("pointerdown",pick);
   readout.textContent="Hover or tap the chart to see a day\u2019s readings.";
@@ -577,6 +652,25 @@ document.getElementById("plist").addEventListener("click",function(ev){
   if(ui.hp[k])delete ui.hp[k];else ui.hp[k]=1;
   saveUi();drawChart();
 });
+list.addEventListener("change",function(ev){
+  var t=ev.target;
+  if(!t.hasAttribute||!t.hasAttribute("data-ph")||!t.files||!t.files.length)return;
+  var k=t.closest(".slot").dataset.k,e=find(t.closest(".day").dataset.date),files=Array.prototype.slice.call(t.files),left=files.length;
+  if(!e)return;
+  e.ph=e.ph||{};if(!Array.isArray(e.ph[k]))e.ph[k]=[];
+  files.forEach(function(f){shrink(f,function(u){
+    if(u){var pid="p"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);PH[pid]=u;idbPut(pid,u);e.ph[k].push(pid)}
+    left--;if(left===0){t.value="";save();render()}
+  })});
+});
+var phsEl=document.getElementById("phs");
+phsEl.checked=!ui.nophoto;
+phsEl.addEventListener("change",function(){if(phsEl.checked)delete ui.nophoto;else ui.nophoto=1;saveUi();render()});
+document.addEventListener("click",function(ev){
+  var lb=document.getElementById("lb"),im=ev.target.closest?ev.target.closest("[data-lb]"):null;
+  if(im){lb.querySelector("img").src=im.src;lb.hidden=false}
+  else if(ev.target.closest&&ev.target.closest("#lb"))lb.hidden=true;
+});
 var shadeEl=document.getElementById("shade");
 shadeEl.checked=!ui.noshade;
 shadeEl.addEventListener("change",function(){if(shadeEl.checked)delete ui.noshade;else ui.noshade=1;saveUi();drawChart()});
@@ -586,7 +680,7 @@ function askClear(on){sure.hidden=!on;clr.hidden=on;if(on)document.getElementByI
 clr.addEventListener("click",function(){askClear(true)});
 document.getElementById("no").addEventListener("click",function(){askClear(false)});
 document.getElementById("yes").addEventListener("click",function(){
-  entries=[{date:today(),v:{},f:{}}];open={};ui={cfg:ui.cfg};saveUi();save();
+  entries=[{date:today(),v:{},f:{}}];open={};PH={};idbClear();ui={cfg:ui.cfg};saveUi();save();
   bk.value="";nd.value=nextDate();askClear(false);render();addMsg("All entries cleared");
 });
 
@@ -595,6 +689,7 @@ if(!find(today())){entries.push({date:today(),v:{},f:{}});save()}
 nd.value=nextDate();
 warn();
 render();
+idbOpen(function(){idbLoad(function(){render()})});
 </script>
 </body>
 </html>
