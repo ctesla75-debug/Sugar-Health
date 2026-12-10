@@ -94,8 +94,14 @@ button{cursor:pointer}
 .pbtns{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.5rem}
 .fl{display:inline-flex;align-items:center;cursor:pointer}
 .fm{color:var(--muted);font-size:.85rem;margin:.3rem 0}
-#a1c:not(:empty){margin-top:.8rem;padding:.7rem .8rem;border:1px solid var(--line);border-radius:10px;background:var(--tint)}
+#a1c:not(:empty){margin-top:.8rem;padding:.4rem .8rem;border:1px solid var(--line);border-radius:10px;background:var(--tint)}
 #a1c h3{font-size:.9rem;margin:0 0 .3rem;color:var(--muted);font-weight:600}
+.a1h{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem .6rem}
+.a1t{color:var(--muted);font-size:.9rem}
+.a1h strong{font-size:1.3rem}
+.a1m{color:var(--muted);font-size:.9rem}
+.a1x{margin:.2rem 0 .3rem}
+.a1x[hidden]{display:none}
 .a1n{display:flex;align-items:baseline;gap:.6rem}
 .a1n strong{font-size:1.6rem}
 .a1n span{color:var(--muted)}
@@ -576,10 +582,11 @@ function drawA1c(){
   });
   if(!n){box.innerHTML="";return}
   var nd=Object.keys(days).length,avg=sum/n,a1=(avg+2.59)/1.59,mm=(a1-2.15)*10.929,dl=nd+(nd===1?" day":" days"),span=rng==="all"?"all your days":"the last "+rng+" days";
-  box.innerHTML='<h3>Estimated A1c (rough guide)</h3><div class="a1n"><strong>'+r1(a1)+'%</strong><span>'+Math.round(mm)+' mmol/mol</span></div>'+
-    '<div class="a1s">From an average glucose of '+r1(avg)+' mmol/L ('+n+' readings on '+dl+', '+span+').</div>'+
+  var x=!!ui.a1x;
+  box.innerHTML='<div class="a1h"><span class="a1t">Est. A1c</span><strong>'+r1(a1)+'%</strong><span class="a1m">'+Math.round(mm)+' mmol/mol</span><button class="mb" data-a1 aria-expanded="'+x+'" aria-label="Show or hide the A1c details"></button></div><div class="a1x"'+(x?'':' hidden')+'>'+
+    '<div class="a1s">Estimated A1c (rough guide) from an average glucose of '+r1(avg)+' mmol/L ('+n+' readings on '+dl+', '+span+').</div>'+
     (nd<30?'<div class="a1w">Only '+dl+' of readings, so this is very rough. A lab A1c reflects about the last 3 months.'+(rng==="all"?'':' Set the chart range to All days to use more data.')+'</div>':'')+
-    '<div class="a1s">A guide only, not a lab result or a diagnosis.</div>';
+    '<div class="a1s">A guide only, not a lab result or a diagnosis.</div></div>';
 }
 function drawChart(){
   drawPeriods();
@@ -692,6 +699,12 @@ document.addEventListener("click",function(ev){
   var lb=document.getElementById("lb"),im=ev.target.closest?ev.target.closest("[data-lb]"):null;
   if(im){lb.querySelector("img").src=im.src;lb.hidden=false}
   else if(ev.target.closest&&ev.target.closest("#lb"))lb.hidden=true;
+});
+document.getElementById("a1c").addEventListener("click",function(ev){
+  var b=ev.target.closest("[data-a1]");
+  if(!b)return;
+  if(ui.a1x)delete ui.a1x;else ui.a1x=1;
+  saveUi();drawA1c();
 });
 var shadeEl=document.getElementById("shade");
 shadeEl.checked=!ui.noshade;
