@@ -94,6 +94,13 @@ button{cursor:pointer}
 .pbtns{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.5rem}
 .fl{display:inline-flex;align-items:center;cursor:pointer}
 .fm{color:var(--muted);font-size:.85rem;margin:.3rem 0}
+#a1c:not(:empty){margin-top:.8rem;padding:.7rem .8rem;border:1px solid var(--line);border-radius:10px;background:var(--tint)}
+#a1c h3{font-size:.9rem;margin:0 0 .3rem;color:var(--muted);font-weight:600}
+.a1n{display:flex;align-items:baseline;gap:.6rem}
+.a1n strong{font-size:1.6rem}
+.a1n span{color:var(--muted)}
+.a1s,.a1w{font-size:.85rem;color:var(--muted);margin-top:.25rem}
+.a1w{color:var(--ink)}
 #foodcard:not(:empty){margin-top:.6rem}
 .fc{padding:.6rem .75rem;border:1px solid var(--line);border-radius:10px;background:var(--tint);font-size:.9rem;display:grid;gap:.25rem}
 .fc .th{grid-template-columns:repeat(auto-fill,minmax(4.2rem,1fr))}
@@ -166,6 +173,7 @@ textarea{width:100%;box-sizing:border-box;height:6rem;margin:.6rem 0;color:var(-
   <div id="readout" role="status"></div>
   <div id="foodcard"></div>
   <div class="lgd" id="legend"></div>
+  <div id="a1c"></div>
   <div id="plist"></div>
 </section>
 <div class="add">
@@ -560,8 +568,22 @@ function drawPeriods(){
     return '<div class="prow'+(off?' off':'')+'"><button class="phd" data-pk="'+p.s+'" aria-pressed="'+!off+'" aria-label="Show or hide this period on the chart"><strong><i class="dot" style="background:'+col+'"></i>'+esc(p.n||"Unnamed period")+'</strong>'+(off?'<span class="pd">Hidden, tap to show</span></button></div>':'<span class="pd">'+dY(p.s)+(p.open?' onwards':' to '+dY(p.e))+'</span><span class="pr" style="color:'+col+'">'+n+(n===1?' day':' days')+(p.open?' so far':'')+'</span></button>'+avgLine(p)+'</div>');
   }).join("");
 }
+function drawA1c(){
+  var box=document.getElementById("a1c"),cut=rng==="all"?-Infinity:dn(today())-(+rng-1),sum=0,n=0,days={};
+  entries.forEach(function(e){
+    if(dn(e.date)<cut)return;
+    CK.forEach(function(k){var v=parseFloat(e.v&&e.v[k]);if(isFinite(v)&&v>0){sum+=v;n++;days[e.date]=1}});
+  });
+  if(!n){box.innerHTML="";return}
+  var nd=Object.keys(days).length,avg=sum/n,a1=(avg+2.59)/1.59,mm=(a1-2.15)*10.929,dl=nd+(nd===1?" day":" days"),span=rng==="all"?"all your days":"the last "+rng+" days";
+  box.innerHTML='<h3>Estimated A1c (rough guide)</h3><div class="a1n"><strong>'+r1(a1)+'%</strong><span>'+Math.round(mm)+' mmol/mol</span></div>'+
+    '<div class="a1s">From an average glucose of '+r1(avg)+' mmol/L ('+n+' readings on '+dl+', '+span+').</div>'+
+    (nd<30?'<div class="a1w">Only '+dl+' of readings, so this is very rough. A lab A1c reflects about the last 3 months.'+(rng==="all"?'':' Set the chart range to All days to use more data.')+'</div>':'')+
+    '<div class="a1s">A guide only, not a lab result or a diagnosis.</div>';
+}
 function drawChart(){
   drawPeriods();
+  drawA1c();
   document.getElementById("foodcard").innerHTML="";
   var W=chartEl.clientWidth||320,H=230,L=34,R=14,T=10,B=26,
   rows=entries.slice().sort(function(a,b){return a.date<b.date?-1:1});
