@@ -94,6 +94,7 @@ button{cursor:pointer}
 .pbtns{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.5rem}
 .fl{display:inline-flex;align-items:center;cursor:pointer}
 .fm{color:var(--muted);font-size:.85rem;margin:.3rem 0}
+#phkey:empty{display:none}
 #a1c:not(:empty){margin-top:.8rem;padding:.4rem .8rem;border:1px solid var(--line);border-radius:10px;background:var(--tint)}
 #a1c h3{font-size:.9rem;margin:0 0 .3rem;color:var(--muted);font-weight:600}
 .a1h{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem .6rem}
@@ -179,6 +180,7 @@ textarea{width:100%;box-sizing:border-box;height:6rem;margin:.6rem 0;color:var(-
   <div id="readout" role="status"></div>
   <div id="foodcard"></div>
   <div class="lgd" id="legend"></div>
+  <div class="fm" id="phkey"></div>
   <div id="a1c"></div>
   <div id="plist"></div>
 </section>
@@ -592,6 +594,8 @@ function drawChart(){
   drawPeriods();
   drawA1c();
   document.getElementById("foodcard").innerHTML="";
+  document.getElementById("phkey").textContent="";
+  var anyPh=false;
   var W=chartEl.clientWidth||320,H=230,L=34,R=14,T=10,B=26,
   rows=entries.slice().sort(function(a,b){return a.date<b.date?-1:1});
   if(rng!=="all"){var cut=dn(today())-(+rng-1);rows=rows.filter(function(r){return dn(r.date)>=cut})}
@@ -639,10 +643,14 @@ function drawChart(){
   SD.forEach(function(d,i){
     if(off[d.id])return;
     var pts=[],c="var(--c"+(i+1)+")";
-    rows.forEach(function(r){var n=d.get(r);if(isFinite(n))pts.push([xp(r),yp(n)])});
+    rows.forEach(function(r){var n=d.get(r);if(isFinite(n))pts.push([xp(r),yp(n),!ui.nophoto&&!!d.time&&photoIds(r,d.time).length>0])});
     if(pts.length>1)s+='<path d="M'+pts.map(function(q){return q[0].toFixed(1)+" "+q[1].toFixed(1)}).join("L")+'" fill="none" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="'+DASH[i]+'" style="stroke:'+c+'"/>';
-    pts.forEach(function(q){s+='<circle cx="'+q[0].toFixed(1)+'" cy="'+q[1].toFixed(1)+'" r="3.5" stroke-width="1.5" style="fill:'+c+';stroke:var(--card)"/>'});
+    pts.forEach(function(q){
+      if(q[2]){anyPh=true;var cx=q[0],cy=q[1];s+='<path d="M'+cx.toFixed(1)+' '+(cy-6).toFixed(1)+'L'+(cx+6).toFixed(1)+' '+cy.toFixed(1)+'L'+cx.toFixed(1)+' '+(cy+6).toFixed(1)+'L'+(cx-6).toFixed(1)+' '+cy.toFixed(1)+'Z" stroke-width="1.5" stroke-linejoin="round" style="fill:'+c+';stroke:var(--card)"/>'}
+      else s+='<circle cx="'+q[0].toFixed(1)+'" cy="'+q[1].toFixed(1)+'" r="3.5" stroke-width="1.5" style="fill:'+c+';stroke:var(--card)"/>';
+    });
   });
+  document.getElementById("phkey").textContent=anyPh?"\u25C6 Diamond markers have photos":"";
   s+='<line class="gl" y1="'+T+'" y2="'+(H-B)+'" visibility="hidden" style="stroke:var(--muted)"/><circle class="hl" r="7" fill="none" stroke-width="2" visibility="hidden" style="stroke:var(--ink)"/><rect class="ov" x="'+L+'" y="0" width="'+(W-L)+'" height="'+H+'" fill="transparent"/></svg>';
   chartEl.innerHTML=s;
   var gl=chartEl.querySelector(".gl"),hl=chartEl.querySelector(".hl"),ov=chartEl.querySelector(".ov");
